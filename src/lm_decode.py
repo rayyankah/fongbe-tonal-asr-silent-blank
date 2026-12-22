@@ -215,8 +215,9 @@ def main():
     bestB = min(grid, key=lambda r: r["B"])
     honest = (bestA["B"] + bestB["A"]) / 2
     g_honest = (res["greedy"]["A"] + res["greedy"]["B"]) / 2
+    change = f"{(honest / g_honest - 1) * 100:+.1f}%" if g_honest else "n/a: greedy has no errors"
     print(f"split-half: params chosen on A score {bestA['B']:.4f} on B; chosen on B score {bestB['A']:.4f} on A; "
-          f"honest mean {honest:.4f} vs greedy {g_honest:.4f} ({(honest / g_honest - 1) * 100:+.1f}%)")
+          f"honest mean {honest:.4f} vs greedy {g_honest:.4f} ({change})")
     print(f"best on all (optimistic): {min(grid, key=lambda r: r['all'])}")
     if a.out_json:
         Path(a.out_json).write_text(json.dumps({"greedy": res, "grid": grid, "honest": honest}, indent=1))
