@@ -1,0 +1,36 @@
+{
+ "name": "fon-s21-omni24-meta",
+ "comment": "omniASR-CTC-300M-v2 with all 24 layers; CTC head rows copied from the released head. GPU 0 = fold 0 (validation), GPU 1 = all data.",
+ "pip": "soundfile",
+ "hf_secret": true,
+ "dataset_sources": [],
+ "kernel_sources": [],
+ "data_setup": [
+  "set -o pipefail",
+  "[ -n \"$HF_TOKEN\" ] || { echo 'HF_TOKEN missing: add it in Add-ons > Secrets'; exit 1; }",
+  "AV=$(df --output=avail -BG /tmp | tail -1 | tr -dc 0-9); echo \"free on /tmp: ${AV} GB\"",
+  "for F in Train_reliable.csv Train_uncertain.csv Train_religious.csv Test.csv SampleSubmission.csv; do curl -sfL --retry 5 -H \"Authorization: Bearer $HF_TOKEN\" \"https://huggingface.co/datasets/JaimeMaLangue/JML-Hackathon-fon-asr-data/resolve/main/$F\" -o /tmp/fon/raw/$F || { echo \"FAILED $F (accepted the dataset terms on HF?)\"; exit 1; }; done",
+  "wc -l /tmp/fon/raw/*.csv",
+  "for A in audio_train_reliable_000.tar audio_train_reliable_001.tar audio_train_reliable_002.tar audio_train_reliable_003.tar audio_train_reliable_004.tar audio_train_reliable_005.tar audio_train_religious_000.tar audio_train_religious_001.tar audio_train_religious_002.tar audio_test_000.tar audio_test_001.tar; do ok=0; for t in 1 2 3; do if curl -sfL --retry 3 -H \"Authorization: Bearer $HF_TOKEN\" \"https://huggingface.co/datasets/JaimeMaLangue/JML-Hackathon-fon-asr-data/resolve/main/$A\" | tar -x -C /tmp/fon/raw; then ok=1; break; fi; echo \"retry $A\"; sleep 15; done; [ $ok = 1 ] || { echo \"FAILED $A\"; exit 1; }; echo \"ok $A $(date +%T)\"; done",
+  "du -sh /tmp/fon/raw/audio/*; ls /tmp/fon/raw"
+ ],
+ "prep_args": "",
+ "jobs": [
+  {
+   "gpu": 0,
+   "run": "s21_omni24_meta_f0",
+   "args": "--base aadel4/omniASR-CTC-300M-v2 --target nfc --head_init base --groups reliable,religious --epochs 5 --lr 5e-5 --batch_seconds 200 --grad_ckpt --ckpt_every_min 45 --eval_max_lines 3000 --speed_perturb 0.1 --config '{\"mask_time_prob\":0.1,\"mask_time_length\":10,\"mask_feature_prob\":0.05,\"mask_feature_length\":64,\"layerdrop\":0.0,\"ctc_zero_infinity\":true}' --val_fold 0"
+  },
+  {
+   "gpu": 1,
+   "run": "s21_omni24_meta_full",
+   "args": "--base aadel4/omniASR-CTC-300M-v2 --target nfc --head_init base --groups reliable,religious --epochs 5 --lr 5e-5 --batch_seconds 200 --grad_ckpt --ckpt_every_min 45 --eval_max_lines 3000 --speed_perturb 0.1 --config '{\"mask_time_prob\":0.1,\"mask_time_length\":10,\"mask_feature_prob\":0.05,\"mask_feature_length\":64,\"layerdrop\":0.0,\"ctc_zero_infinity\":true}' --val_fold -1"
+  }
+ ],
+ "post_reserve_min": 25,
+ "post": [
+  "for R in s21_omni24_meta_f0 s21_omni24_meta_full; do python src/infer_cpu.py --model runs/$R --export_int8 || true; done"
+ ],
+ "accelerator": "NvidiaTeslaT4",
+ "budget_min": 690
+}

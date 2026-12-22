@@ -1,0 +1,34 @@
+{
+ "name": "fon-e01-xlsr16-f0",
+ "comment": "Baseline: XLS-R 300M pruned to 16 layers. GPU 0 = NFD characters (tone marks as separate tokens), GPU 1 = syllabified characters. NFD won at every epoch.",
+ "pip": "soundfile",
+ "dataset_sources": [],
+ "kernel_sources": [],
+ "data_setup": [
+  "set -o pipefail",
+  "[ -n \"$HF_TOKEN\" ] || { echo 'HF_TOKEN missing: add it in Add-ons > Secrets'; exit 1; }",
+  "AV=$(df --output=avail -BG /tmp | tail -1 | tr -dc 0-9); echo \"free on /tmp: ${AV} GB\"",
+  "for F in Train_reliable.csv Train_uncertain.csv Train_religious.csv Test.csv SampleSubmission.csv; do curl -sfL --retry 5 -H \"Authorization: Bearer $HF_TOKEN\" \"https://huggingface.co/datasets/JaimeMaLangue/JML-Hackathon-fon-asr-data/resolve/main/$F\" -o /tmp/fon/raw/$F || { echo \"FAILED $F (accepted the dataset terms on HF?)\"; exit 1; }; done",
+  "wc -l /tmp/fon/raw/*.csv",
+  "for A in audio_train_reliable_000.tar audio_train_reliable_001.tar audio_train_reliable_002.tar audio_train_reliable_003.tar audio_train_reliable_004.tar audio_train_reliable_005.tar audio_train_religious_000.tar audio_train_religious_001.tar audio_train_religious_002.tar audio_test_000.tar audio_test_001.tar; do ok=0; for t in 1 2 3; do if curl -sfL --retry 3 -H \"Authorization: Bearer $HF_TOKEN\" \"https://huggingface.co/datasets/JaimeMaLangue/JML-Hackathon-fon-asr-data/resolve/main/$A\" | tar -x -C /tmp/fon/raw; then ok=1; break; fi; echo \"retry $A\"; sleep 15; done; [ $ok = 1 ] || { echo \"FAILED $A\"; exit 1; }; echo \"ok $A $(date +%T)\"; done",
+  "du -sh /tmp/fon/raw/audio/*; ls /tmp/fon/raw"
+ ],
+ "prep_args": "",
+ "jobs": [
+  {
+   "gpu": 0,
+   "run": "e01_xlsr16_nfd_f0",
+   "args": "--base facebook/wav2vec2-xls-r-300m --target nfd --val_fold 0 --groups reliable,religious --epochs 10 --lr 1e-4 --batch_seconds 200 --ckpt_every_min 60 --eval_max_lines 3000 --config '{\"mask_time_prob\":0.05,\"layerdrop\":0.0,\"ctc_zero_infinity\":true,\"num_hidden_layers\":16}'"
+  },
+  {
+   "gpu": 1,
+   "run": "e01_xlsr16_syl_f0",
+   "args": "--base facebook/wav2vec2-xls-r-300m --target syl --val_fold 0 --groups reliable,religious --epochs 10 --lr 1e-4 --batch_seconds 200 --ckpt_every_min 60 --eval_max_lines 3000 --config '{\"mask_time_prob\":0.05,\"layerdrop\":0.0,\"ctc_zero_infinity\":true,\"num_hidden_layers\":16}'"
+  }
+ ],
+ "post_reserve_min": 30,
+ "post": [
+  "for R in e01_xlsr16_nfd_f0 e01_xlsr16_syl_f0; do if [ -d runs/$R/best ]; then python src/infer_cpu.py --model runs/$R --export_int8; fi; done"
+ ],
+ "hf_secret": true
+}

@@ -1,0 +1,34 @@
+{
+ "name": "fon-cpu-frugal-s22",
+ "comment": "CPU only: the organisers' measure_frugality.py on one core (size, real-time factor, peak memory).",
+ "gpu": false,
+ "pip": "--no-deps soundfile pyctcdecode pygtrie",
+ "dataset_sources": [
+  "YOUR_KAGGLE_USERNAME/fon-frugal-bench"
+ ],
+ "kernel_sources": [
+  "YOUR_KAGGLE_USERNAME/fon-s22-w2vb12-sylu-s2"
+ ],
+ "data_setup": [
+  "echo 'benchmark: audio + LMs come from the private dataset fon-frugal-bench'"
+ ],
+ "skip_prep": true,
+ "post": [
+  "mkdir -p runs",
+  "B=$(dirname \"$(find /kaggle/input -name bench200.csv | head -1)\"); echo bench dir $B; ls $B | head -3; ls $B | wc -l",
+  "cp -r \"$(find /kaggle/input -maxdepth 6 -type d -path '*fon-s22-w2vb12-sylu-s2/runs/s22_w2vb12_sylu_full')\" runs/; ls -la runs/s22_w2vb12_sylu_full/final",
+  "lscpu | grep -E 'Model name|^CPU\\(s\\)|MHz|Flags' | cut -c1-200 || true",
+  "nproc; free -g || true",
+  "B=$(dirname \"$(find /kaggle/input -name bench200.csv | head -1)\"); gzip -6 -c $B/lm_sylu6_all.pkl > runs/lm_sylu6_all.pkl.gz; ls -la runs/lm_sylu6_all.pkl.gz",
+  "B=$(dirname \"$(find /kaggle/input -name bench200.csv | head -1)\"); python tools/measure_frugality.py --allow-network --weights runs/s22_w2vb12_sylu_full/final/model_int8.pt --weights runs/lm_sylu6_all.pkl.gz --command \"python src/infer_cpu.py --model runs/s22_w2vb12_sylu_full/final --csv {csv} --root {root} --out {output} --int8_exclude lm_head --lm runs/lm_sylu6_all.pkl.gz --lm_alpha 0.3 --lm_beta 1.0 --beam 32 --chunk_s 20\" --csv $B/bench200.csv --root $B --report runs/frugal_s22_w2vb12_sylu_full_b32_c20.json || true",
+  "B=$(dirname \"$(find /kaggle/input -name bench200.csv | head -1)\"); python tools/measure_frugality.py --allow-network --weights runs/s22_w2vb12_sylu_full/final/model_int8.pt --weights runs/lm_sylu6_all.pkl.gz --command \"python src/infer_cpu.py --model runs/s22_w2vb12_sylu_full/final --csv {csv} --root {root} --out {output} --int8_exclude lm_head --lm runs/lm_sylu6_all.pkl.gz --lm_alpha 0.3 --lm_beta 1.0 --beam 32 --chunk_s 15\" --csv $B/bench200.csv --root $B --report runs/frugal_s22_w2vb12_sylu_full_b32_c15.json || true",
+  "cat runs/frugal_*.json"
+ ],
+ "keep_runs": false,
+ "keep": [
+  "runs/frugal_*.json"
+ ],
+ "tools": [
+  "measure_frugality.py"
+ ]
+}

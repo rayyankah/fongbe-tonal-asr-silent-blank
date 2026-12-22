@@ -1,0 +1,41 @@
+{
+ "name": "fon-cpu-w18-test-a",
+ "comment": "CPU only: int8 + LM decode of test shards 0-3 of 8, one thread per process, N-best saved for MBR.",
+ "gpu": false,
+ "hf_secret": true,
+ "pip": "--no-deps soundfile pyctcdecode pygtrie",
+ "dataset_sources": [],
+ "kernel_sources": [
+  "YOUR_KAGGLE_USERNAME/fon-p1-w2vb-depth-s2"
+ ],
+ "data_setup": [
+  "set -o pipefail",
+  "[ -n \"$HF_TOKEN\" ] || { echo 'HF_TOKEN missing: add it in Add-ons > Secrets'; exit 1; }",
+  "AV=$(df --output=avail -BG /tmp | tail -1 | tr -dc 0-9); echo \"free on /tmp: ${AV} GB\"",
+  "for F in Train_reliable.csv Train_uncertain.csv Train_religious.csv Test.csv SampleSubmission.csv; do curl -sfL --retry 5 -H \"Authorization: Bearer $HF_TOKEN\" \"https://huggingface.co/datasets/JaimeMaLangue/JML-Hackathon-fon-asr-data/resolve/main/$F\" -o /tmp/fon/raw/$F || { echo \"FAILED $F (accepted the dataset terms on HF?)\"; exit 1; }; done",
+  "wc -l /tmp/fon/raw/*.csv",
+  "for A in audio_test_000.tar audio_test_001.tar; do ok=0; for t in 1 2 3; do if curl -sfL --retry 3 -H \"Authorization: Bearer $HF_TOKEN\" \"https://huggingface.co/datasets/JaimeMaLangue/JML-Hackathon-fon-asr-data/resolve/main/$A\" | tar -x -C /tmp/fon/raw; then ok=1; break; fi; echo \"retry $A\"; sleep 15; done; [ $ok = 1 ] || { echo \"FAILED $A\"; exit 1; }; echo \"ok $A $(date +%T)\"; done",
+  "du -sh /tmp/fon/raw/audio/*; ls /tmp/fon/raw"
+ ],
+ "prep_args": "",
+ "post": [
+  "mkdir -p runs",
+  "N=$(find /kaggle/input -maxdepth 6 -type d -path \"*fon-p1-w2vb-depth-s2/runs/p1_w2vb18_sylu_f0\" | wc -l); [ \"$N\" = 1 ] || { echo \"expected 1 copy of p1_w2vb18_sylu_f0, found $N\"; exit 1; }",
+  "cp -r \"$(find /kaggle/input -maxdepth 6 -type d -path \"*fon-p1-w2vb-depth-s2/runs/p1_w2vb18_sylu_f0\")\" runs/",
+  "ls runs/p1_w2vb18_sylu_f0; [ -f runs/p1_w2vb18_sylu_f0/best/config.json ] || [ -f runs/p1_w2vb18_sylu_f0/final/config.json ] || python tools/ckpt_to_model.py --run runs/p1_w2vb18_sylu_f0 --base facebook/w2v-bert-2.0 --config '{\"num_hidden_layers\":12,\"add_adapter\":true}' --target sylu",
+  "python src/infer_cpu.py --model runs/p1_w2vb18_sylu_f0 --export_int8 --int8_exclude lm_head",
+  "V=$(ls runs/p1_w2vb18_sylu_f0/best/vocab.json runs/p1_w2vb18_sylu_f0/final/vocab.json 2>/dev/null | head -1); echo vocab $V; cp $V runs/p1_w2vb18_sylu_f0/vocab_used.json",
+  "python src/ngram_lm.py build --train_csv /tmp/fon/data/train.csv --folds /tmp/fon/data/folds.csv --groups reliable,religious --target sylu --order 6 --compact --val_fold -1 --out runs/lm/lm_all.pkl.gz",
+  "for S in 0 1 2 3; do python src/infer_cpu.py --model runs/p1_w2vb18_sylu_f0 --csv /tmp/fon/data/test.csv --audio_root /tmp/fon/raw --out runs/p1_w2vb18_sylu_f0/test_cpu.csv --shard $S/8 --int8_exclude lm_head --budget_min 560 --lm runs/lm/lm_all.pkl.gz --lm_alpha 0.5 --lm_beta 2.0 --beam 64 --nbest_out runs/p1_w2vb18_sylu_f0/nbest_test --save_logprobs runs/p1_w2vb18_sylu_f0/lp_test & done; wait",
+  "cd runs/p1_w2vb18_sylu_f0 && tar -cf lp_test_a.tar lp_test && rm -rf lp_test"
+ ],
+ "keep_runs": false,
+ "keep": [
+  "runs/p1_w2vb18_sylu_f0/*.shard*",
+  "runs/p1_w2vb18_sylu_f0/vocab_used.json",
+  "runs/p1_w2vb18_sylu_f0/lp_test_a.tar"
+ ],
+ "tools": [
+  "ckpt_to_model.py"
+ ]
+}

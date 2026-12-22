@@ -1,0 +1,12 @@
+torch
+transformers
+soundfile
+scipy
+numpy
+pandas
+psutil
+rapidfuzz
+lightgbm        # tools/rerank.py only
+kaggle          # pushing the generated notebooks
+# LM beam search. pyctcdecode pins numpy<2, which breaks recent transformers, so install it separately:
+#   pip install --no-deps pyctcdecode==0.5.0 pygtrie

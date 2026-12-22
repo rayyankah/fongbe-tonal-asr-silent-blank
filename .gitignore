@@ -1,0 +1,17 @@
+# competition data and the organisers' scripts: confidential, never commit
+data/
+src/official_syllabify.py
+src/normalize.py
+src/score.py
+tools/measure_frugality.py
+# outputs, weights, credentials
+runs/
+kaggle/
+submissions/
+secrets/
+*.pt
+*.safetensors
+*.pkl.gz
+.env
+.venv/
+__pycache__/
